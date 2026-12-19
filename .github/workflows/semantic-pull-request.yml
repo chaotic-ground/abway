@@ -55,7 +55,7 @@ jobs:
           header: pr-title-lint-error
           delete: true
 
-  # A change to the repository, not the library, cannot be feat or fix: the title becomes the
+  # A change to the repository, not the tool, cannot be feat or fix: the title becomes the
   # squash commit's subject, and release-please would list it and move the version.
   repository-only:
     runs-on: ubuntu-latest
@@ -63,41 +63,15 @@ jobs:
     permissions:
       pull-requests: read
     steps:
-      - shell: bash
-        env:
-          # Through the environment rather than into the script: a title is whatever the author
-          # typed, and interpolating it would be running it.
-          TITLE: ${{ github.event.pull_request.title }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: ${{ github.repository }}
-          PULL_REQUEST: ${{ github.event.pull_request.number }}
-        run: |
-          # The type is everything before the first "(", "!" or ":".
-          type=${TITLE%%[(:!]*}
-          type=$(printf '%s' "$type" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
-          case "$type" in
-            feat | fix) ;;
-            *) echo "retrossil: '$type' neither bumps the version nor reaches the changelog."; exit 0 ;;
-          esac
-
-          files=$(mktemp)
-          gh api "repos/$REPOSITORY/pulls/$PULL_REQUEST/files" --paginate --jq '.[].filename' > "$files"
-          if [ ! -s "$files" ]; then
-            echo "retrossil: this pull request touches no files; nothing to check."
-            exit 0
-          fi
-
-          # Files that are the repository and not the library. One file outside this list makes the
-          # pull request a change to retrossil.
-          while IFS= read -r file; do
-            case "$file" in
-              *.md | LICENSE | .tf/* | .github/* | .*.toml | .*.yml | .tool-versions | lefthook.yml | updatecli/*) ;;
-              *) echo "retrossil: '$file' is retrossil's own; '$type' is fine here."; exit 0 ;;
-            esac
-          done < "$files"
-
-          echo "::error::retrossil: this pull request changes the repository and not retrossil, so it" \
-               "cannot be '$type'. A '$type' title becomes the squash commit's subject, which" \
-               "release-please reads: the change would be listed in the changelog and would move" \
-               "retrossil's version, and neither is true of it. Use 'docs:', 'ci:' or 'chore:'."
-          exit 1
+      - uses: chaotic-ground/repository-only-action@2a3cb3c255bac49452e21e09863137373e046d03  # v1.0.0
+        with:
+          paths: |
+            *.md
+            LICENSE
+            .tf/*
+            .github/*
+            .*.toml
+            .*.yml
+            .tool-versions
+            lefthook.yml
+            updatecli/*
