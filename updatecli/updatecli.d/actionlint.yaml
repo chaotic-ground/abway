@@ -1,0 +1,45 @@
+---
+name: "build(deps): bump actionlint"
+pipelineid: actionlint
+
+scms:
+  default:
+    kind: github
+    spec:
+      owner: chaotic-ground
+      repository: retrossil
+      branch: main
+      user: github-actions[bot]
+      email: 41898282+github-actions[bot]@users.noreply.github.com
+
+actions:
+  default:
+    kind: github/pullrequest
+    scmid: default
+    spec:
+      labels:
+        - dependencies
+
+sources:
+  release:
+    name: Latest actionlint release
+    kind: githubrelease
+    spec:
+      owner: rhysd
+      repository: actionlint
+      versionfilter:
+        kind: semver
+    # Releases are tagged v1.7.12; Lint puts the "v" back when it builds the download URL.
+    transformers:
+      - trimprefix: v
+
+targets:
+  tool-versions:
+    name: 'build(deps): bump actionlint to {{ source "release" }}'
+    kind: file
+    scmid: default
+    sourceid: release
+    spec:
+      file: .tool-versions
+      matchpattern: '(?m)^actionlint .*$'
+      replacepattern: 'actionlint {{ source "release" }}'

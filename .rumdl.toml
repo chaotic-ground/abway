@@ -1,0 +1,5 @@
+[global]
+line-length = 100
+disable = ["MD013"]
+# Generated (CHANGELOG.md) or verbatim (LICENSE.md); do not lint them.
+exclude = ["CHANGELOG.md", "LICENSE.md"]
