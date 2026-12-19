@@ -77,7 +77,7 @@ jobs:
           type=$(printf '%s' "$type" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
           case "$type" in
             feat | fix) ;;
-            *) echo "retrossil: '$type' neither bumps the version nor reaches the changelog; nothing to check."; exit 0 ;;
+            *) echo "retrossil: '$type' neither bumps the version nor reaches the changelog."; exit 0 ;;
           esac
 
           files=$(mktemp)
