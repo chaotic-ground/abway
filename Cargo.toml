@@ -1,0 +1,13 @@
+[package]
+name = "retrossil"
+version = "0.0.0"
+edition = "2024"
+description = "Run newer Amber code on older Amber compilers"
+license = "LGPL-3.0-only"
+repository = "https://github.com/chaotic-ground/retrossil"
+publish = false
+
+[dependencies]
+tree-sitter = "0.25"
+# Not on crates.io yet; pinned to a commit so a grammar change is a reviewed bump.
+tree-sitter-amber = { git = "https://github.com/amber-lang/tree-sitter-amber", rev = "258055584785afd219e36a6497141ebe7230c11a" }

@@ -54,6 +54,7 @@ resource "github_repository_ruleset" "default" {
           "no-long-comments",
           "repository-only",
           "rumdl",
+          "rust",
           "semantic-pull-request",
           "taplo",
           "typos",
