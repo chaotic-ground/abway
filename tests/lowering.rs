@@ -38,6 +38,12 @@ fn fixtures_lower_to_their_snapshots() {
 }
 
 #[test]
+fn public_destructuring_is_reported() {
+    let errors = lower("pub const [a, b] = [\"x\", \"y\"]\n", Target::V0_5).unwrap_err();
+    assert!(errors[0].message.contains("public variable"));
+}
+
+#[test]
 fn syntax_errors_are_reported() {
     let errors = lower("let = \n", Target::V0_5).unwrap_err();
     assert_eq!(errors[0].message, "syntax error");

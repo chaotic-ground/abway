@@ -1,0 +1,21 @@
+fun pair(): [Text]? {
+    fail 1
+    return ["unused", "unused"]
+}
+
+main {
+    let __retrossil_destruct_1 = ["x", "y"]
+    let a = __retrossil_destruct_1[0]
+    let b = __retrossil_destruct_1[1]
+    echo(a + b)
+    let __retrossil_destruct_2 = [b, a]
+    a = __retrossil_destruct_2[0]
+    b = __retrossil_destruct_2[1]
+    echo(a + b)
+    let __retrossil_destruct_3 = pair() failed {
+        echo("failed")
+    }
+    const c = __retrossil_destruct_3[0]
+    const d = __retrossil_destruct_3[1]
+    echo(c + d)
+}

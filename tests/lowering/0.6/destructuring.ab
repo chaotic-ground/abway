@@ -1,0 +1,15 @@
+fun pair(): [Text]? {
+    fail 1
+    return ["unused", "unused"]
+}
+
+main {
+    let [a, b] = ["x", "y"]
+    echo(a + b)
+    [a, b] = [b, a]
+    echo(a + b)
+    const [c, d] = pair() failed {
+        echo("failed")
+    }
+    echo(c + d)
+}
