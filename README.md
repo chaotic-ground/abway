@@ -17,6 +17,12 @@ cargo run -- --target 0.5 script.ab > script.0.5.ab
 Features not lowered yet are passed through unchanged. Each one is tracked in an
 [issue](https://github.com/chaotic-ground/retrossil/issues).
 
+## Development
+
+`cargo test` checks each `tests/lowering/<version>/<name>.ab`, written for Amber `<version>`,
+against its lowered snapshot `<name>.0.5.ab`. CI also runs both with the matching Amber compilers through
+[`scripts/compare.ab`](scripts/compare.ab), an Amber script, and requires the same output.
+
 ## License
 
 [LGPL-3.0](LICENSE.md), the same as Amber, because the backports are taken from Amber's standard

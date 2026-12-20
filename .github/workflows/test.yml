@@ -26,3 +26,42 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+
+  # Runs each fixture with the newest Amber and its lowered form with the target Amber, and
+  # requires the same output, so a snapshot that compiles but behaves differently still fails.
+  amber:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: "0.5"
+            amber: 0.5.1-alpha
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The newest Amber lives in .tool-versions, where updatecli bumps it.
+      - id: version
+        run: echo "amber=$(awk '$1 == "amber" { print $2 }' .tool-versions)" >> "$GITHUB_OUTPUT"
+
+      - uses: lens0021/setup-amber@8d238a8b042c54dc73f555fa5f25948311f5a126  # v2.3.0
+        with:
+          amber-version: ${{ steps.version.outputs.amber }}
+      - run: |
+          mkdir -p "$RUNNER_TEMP/new"
+          cp "$(command -v amber)" "$RUNNER_TEMP/new/amber"
+
+      # Its own cache path: setup-amber reuses any binary already in the cache path.
+      - uses: lens0021/setup-amber@8d238a8b042c54dc73f555fa5f25948311f5a126  # v2.3.0
+        with:
+          amber-version: ${{ matrix.amber }}
+          cache-path: ${{ runner.temp }}/amber-target
+
+      - env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          "$RUNNER_TEMP/new/amber" run scripts/compare.ab \
+            "$RUNNER_TEMP/new/amber" "$(command -v amber)" "$TARGET"
