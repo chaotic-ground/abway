@@ -8,6 +8,6 @@ repository = "https://github.com/chaotic-ground/retrossil"
 publish = false
 
 [dependencies]
-tree-sitter = "0.25"
+tree-sitter = "0.27"
 # Not on crates.io yet; pinned to a commit so a grammar change is a reviewed bump.
 tree-sitter-amber = { git = "https://github.com/amber-lang/tree-sitter-amber", rev = "258055584785afd219e36a6497141ebe7230c11a" }
