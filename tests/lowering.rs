@@ -38,6 +38,18 @@ fn fixtures_lower_to_their_snapshots() {
 }
 
 #[test]
+fn union_types_are_reported_not_passed_through() {
+    let errors = lower(
+        "fun show(v: Int | Text) {\n    echo(\"{v}\")\n}\n",
+        Target::V0_5,
+    )
+    .unwrap_err();
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].line, 1);
+    assert!(errors[0].message.contains("union type"));
+}
+
+#[test]
 fn public_destructuring_is_reported() {
     let errors = lower("pub const [a, b] = [\"x\", \"y\"]\n", Target::V0_5).unwrap_err();
     assert!(errors[0].message.contains("public variable"));

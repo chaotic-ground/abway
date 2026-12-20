@@ -125,6 +125,9 @@ impl Lowerer<'_> {
                 return;
             }
             "status" => self.lower_status(node),
+            "type_name" if node.named_child_count() > 1 => {
+                self.unsupported(node, "a union type");
+            }
             _ => {}
         }
         let mut cursor = node.walk();
