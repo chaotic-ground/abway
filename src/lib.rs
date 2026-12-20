@@ -124,11 +124,24 @@ impl Lowerer<'_> {
                 self.lower_destructuring(node);
                 return;
             }
+            "status" => self.lower_status(node),
             _ => {}
         }
         let mut cursor = node.walk();
         for child in node.children(&mut cursor) {
             self.visit(child);
+        }
+    }
+
+    /// `status()` became the spelling in 0.6; 0.5 only knows `status`.
+    fn lower_status(&mut self, node: Node) {
+        let text = self.text(node);
+        if text != "status" {
+            self.edits.push(Edit {
+                start: node.start_byte(),
+                end: node.end_byte(),
+                text: "status".into(),
+            });
         }
     }
 

@@ -13,7 +13,7 @@ main {
     b = __retrossil_destruct_2[1]
     echo(a + b)
     let __retrossil_destruct_3 = pair() failed {
-        echo("failed")
+        echo("failed {status}")
     }
     const c = __retrossil_destruct_3[0]
     const d = __retrossil_destruct_3[1]

@@ -9,7 +9,7 @@ main {
     [a, b] = [b, a]
     echo(a + b)
     const [c, d] = pair() failed {
-        echo("failed")
+        echo("failed {status()}")
     }
     echo(c + d)
 }

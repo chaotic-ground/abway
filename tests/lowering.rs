@@ -48,3 +48,9 @@ fn syntax_errors_are_reported() {
     let errors = lower("let = \n", Target::V0_5).unwrap_err();
     assert_eq!(errors[0].message, "syntax error");
 }
+
+#[test]
+fn bare_status_is_left_alone() {
+    let source = "$ false $ failed {\n    echo(\"{status}\")\n}\n";
+    assert_eq!(lower(source, Target::V0_5).unwrap(), source);
+}
