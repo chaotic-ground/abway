@@ -9,8 +9,8 @@ on:
 permissions: {}
 
 jobs:
-  # Creates the draft release of a merged release pull request. The next release pull request
-  # waits for release-pr, after the tag exists.
+  # Creates the draft release of a merged release pull request; build attaches the binaries
+  # before publish, and the next release pull request waits for release-pr.
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -28,8 +28,17 @@ jobs:
           manifest-file: .release-please-manifest.json
           skip-github-pull-request: true
 
-  publish:
+  build:
     needs: release
+    if: needs.release.outputs.release_created == 'true'
+    permissions:
+      contents: write  # upload release assets
+    uses: ./.github/workflows/build.yml
+    with:
+      tag: ${{ needs.release.outputs.tag_name }}
+
+  publish:
+    needs: [release, build]
     if: needs.release.outputs.release_created == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
