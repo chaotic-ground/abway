@@ -33,7 +33,7 @@ jobs:
     if: needs.release.outputs.release_created == 'true'
     permissions:
       contents: write  # upload release assets
-    uses: ./.github/workflows/build.yml
+    uses: $/.github/workflows/build.yml
     with:
       tag: ${{ needs.release.outputs.tag_name }}
 
