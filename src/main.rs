@@ -1,8 +1,8 @@
 use std::process::ExitCode;
 
-use retrossil::{Target, lower};
+use abway::{Target, lower};
 
-const USAGE: &str = "usage: retrossil --target <version> <input.ab>\n\n\
+const USAGE: &str = "usage: abway --target <version> <input.ab>\n\n\
 Prints the lowered source on standard output. Supported targets: 0.5";
 
 fn main() -> ExitCode {
@@ -17,14 +17,14 @@ fn main() -> ExitCode {
     let target: Target = match target.parse() {
         Ok(t) => t,
         Err(e) => {
-            eprintln!("retrossil: {e}");
+            eprintln!("abway: {e}");
             return ExitCode::from(2);
         }
     };
     let source = match std::fs::read_to_string(input) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("retrossil: {input}: {e}");
+            eprintln!("abway: {input}: {e}");
             return ExitCode::FAILURE;
         }
     };

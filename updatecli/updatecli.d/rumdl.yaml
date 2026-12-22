@@ -7,7 +7,7 @@ scms:
     kind: github
     spec:
       owner: chaotic-ground
-      repository: retrossil
+      repository: abway
       branch: main
       user: github-actions[bot]
       email: 41898282+github-actions[bot]@users.noreply.github.com

@@ -1,5 +1,5 @@
 import {
-  id = "retrossil"
+  id = "abway"
   to = github_repository.this
 }
 resource "github_repository" "this" {
@@ -17,7 +17,7 @@ resource "github_repository" "this" {
   has_issues                  = true
   has_projects                = false
   has_wiki                    = false
-  name                        = "retrossil"
+  name                        = "abway"
   squash_merge_commit_message = "COMMIT_MESSAGES"
   squash_merge_commit_title   = "COMMIT_OR_PR_TITLE"
   topics                      = ["amber", "amber-lang", "bash", "polyfill", "transpiler"]

@@ -4,18 +4,18 @@ fun pair(): [Text]? {
 }
 
 main {
-    let __retrossil_destruct_1 = ["x", "y"]
-    let a = __retrossil_destruct_1[0]
-    let b = __retrossil_destruct_1[1]
+    let __abway_destruct_1 = ["x", "y"]
+    let a = __abway_destruct_1[0]
+    let b = __abway_destruct_1[1]
     echo(a + b)
-    let __retrossil_destruct_2 = [b, a]
-    a = __retrossil_destruct_2[0]
-    b = __retrossil_destruct_2[1]
+    let __abway_destruct_2 = [b, a]
+    a = __abway_destruct_2[0]
+    b = __abway_destruct_2[1]
     echo(a + b)
-    let __retrossil_destruct_3 = pair() failed {
+    let __abway_destruct_3 = pair() failed {
         echo("failed {status}")
     }
-    const c = __retrossil_destruct_3[0]
-    const d = __retrossil_destruct_3[1]
+    const c = __abway_destruct_3[0]
+    const d = __abway_destruct_3[1]
     echo(c + d)
 }

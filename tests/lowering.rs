@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use retrossil::{Target, lower};
+use abway::{Target, lower};
 
 #[test]
 fn fixtures_lower_to_their_snapshots() {

@@ -4,7 +4,7 @@ use std::fmt;
 
 use tree_sitter::{Node, Parser};
 
-/// An Amber release that retrossil can lower code to.
+/// An Amber release that abway can lower code to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
     /// Amber 0.5.1-alpha.
@@ -112,9 +112,7 @@ impl Lowerer<'_> {
     fn unsupported(&mut self, node: Node, what: &str) {
         self.errors.push(Error {
             line: node.start_position().row + 1,
-            message: format!(
-                "{what} is not supported by Amber 0.5 and retrossil cannot lower it yet"
-            ),
+            message: format!("{what} is not supported by Amber 0.5 and abway cannot lower it yet"),
         });
     }
 
@@ -187,7 +185,7 @@ impl Lowerer<'_> {
             .collect();
 
         self.temp_count += 1;
-        let temp = format!("__retrossil_destruct_{}", self.temp_count);
+        let temp = format!("__abway_destruct_{}", self.temp_count);
         let mut text = format!("let {temp} = {tail}");
         for (i, name) in names.iter().enumerate() {
             text.push('\n');

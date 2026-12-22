@@ -1,5 +1,5 @@
 import {
-  id = "retrossil:30011083"
+  id = "abway:30011083"
   to = github_repository_ruleset.default
 }
 

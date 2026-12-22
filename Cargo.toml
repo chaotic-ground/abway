@@ -1,10 +1,10 @@
 [package]
-name = "retrossil"
+name = "abway"
 version = "0.1.0"
 edition = "2024"
 description = "Run newer Amber code on older Amber compilers"
 license = "LGPL-3.0-only"
-repository = "https://github.com/chaotic-ground/retrossil"
+repository = "https://github.com/chaotic-ground/abway"
 publish = false
 
 [dependencies]

@@ -47,12 +47,12 @@ jobs:
         run: |
           cargo build --release --locked --target "$TARGET"
           mkdir dist
-          cp README.md LICENSE.md "target/$TARGET/release/retrossil" dist/
-          tar -czf "retrossil-$TARGET.tar.gz" -C dist .
+          cp README.md LICENSE.md "target/$TARGET/release/abway" dist/
+          tar -czf "abway-$TARGET.tar.gz" -C dist .
       - if: inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
           TARGET: ${{ matrix.target }}
-        run: gh release upload "$TAG" "retrossil-$TARGET.tar.gz" --repo "$REPOSITORY"
+        run: gh release upload "$TAG" "abway-$TARGET.tar.gz" --repo "$REPOSITORY"

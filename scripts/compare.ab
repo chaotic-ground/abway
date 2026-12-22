@@ -29,7 +29,7 @@ main(args) {
         exit(1)
     }
 
-    const temp = temp_dir_create("retrossil.XXXXXX") failed {
+    const temp = temp_dir_create("abway.XXXXXX") failed {
         echo("::error::cannot create a temporary directory")
         exit(1)
     }
