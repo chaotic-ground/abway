@@ -1,0 +1,6 @@
+// abway: array_shift() from Amber 0.4.0 std/array, which 0.5 made failable.
+fun abway_array_shift(ref array) {
+    const element = array[0]
+    array = array[1..len(array)]
+    return element
+}

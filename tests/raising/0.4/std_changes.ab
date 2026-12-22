@@ -1,0 +1,26 @@
+import { parse_number } from "std/text"
+import { array_first, array_last, array_pop, array_shift, array_extract_at } from "std/array"
+import { date_posix, date_compare, date_add } from "std/date"
+import { file_chmod, dir_create, file_exists } from "std/fs"
+
+main {
+    echo parse_number("12") failed { echo "bad" }
+    let n = parse_number("x") failed { echo "not a number" }
+    echo trust date_posix("%F", "2024-01-02")
+    echo trust date_compare("2024-01-02", "2024-01-01")
+    echo trust date_add("+1 day", "2024-01-02T00:00:00UTC", true)
+    let xs = [1, 2, 3, 4]
+    echo array_first(xs)
+    echo array_last(xs)
+    echo array_pop(xs)
+    echo array_shift(xs)
+    echo xs
+    let ys = [5, 6, 7]
+    echo array_extract_at(ys, 1)
+    echo ys
+    let dir = trust $ mktemp -d $
+    dir_create("{dir}/a/b")
+    echo file_exists("{dir}/a/b")
+    echo file_chmod("/abway-missing", "+x")
+    trust $ rm -rf "{dir}" $
+}

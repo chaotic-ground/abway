@@ -1,0 +1,106 @@
+import { file_exists } from "std/fs"
+
+// abway: parse_number() from Amber 0.4.0 std/text, which 0.5 replaced with parse_num().
+#[allow_absurd_cast]
+fun abway_parse_number(text: Text): Num? {
+    $ [ -n "{text}" ] && [ "{text}" -eq "{text}" ] 2>/dev/null $?
+    return text as Num
+}
+
+// abway: date_posix() from Amber 0.4.0 std/date, which 0.5 removed.
+fun abway_date_posix(format: Text = "", date: Text = "", utc: Bool = false): Text? {
+    const layout = format == "" then "%FT%T%Z" else format
+    const when = date == "" then trust $ date +"%FT%T%Z" $ else date
+    if utc {
+        return $ date --utc -d "{when}" +"{layout}" $?
+    }
+    return $ date -d "{when}" +"{layout}" $?
+}
+
+// abway: date_compare() from Amber 0.4.0 std/date, which 0.5 removed.
+#[allow_absurd_cast]
+fun abway_date_compare(date_a: Text, date_b: Text = "", utc: Bool = false): Int? {
+    const other = date_b == "" then trust abway_date_posix("", "", utc) else date_b
+    const timestamp_a = abway_date_posix("%s", date_a, utc)? as Int
+    const timestamp_b = abway_date_posix("%s", other, utc)? as Int
+    if timestamp_a > timestamp_b: return 1
+    if timestamp_a == timestamp_b: return 0
+    return -1
+}
+
+// abway: date_add() from Amber 0.4.0 std/date, which 0.5 changed to work on timestamps.
+fun abway_date_add(add: Text, date: Text = "", utc: Bool = false): Text? {
+    const when = date == "" then trust $ date +"%FT%T%Z" $ else date
+    const day = abway_date_posix("%F", when, utc)?
+    const time = abway_date_posix("%T", when, utc)?
+    return abway_date_posix("", "{day} {add} {time}", utc)?
+}
+
+// abway: array_first() from Amber 0.4.0 std/array, which 0.5 made failable.
+fun abway_array_first(array) {
+    return array[0]
+}
+
+// abway: array_last() from Amber 0.4.0 std/array, which 0.5 made failable.
+fun abway_array_last(array) {
+    return array[len(array) - 1]
+}
+
+// abway: array_pop() from Amber 0.4.0 std/array, which 0.5 made failable.
+fun abway_array_pop(ref array) {
+    const index = len(array) - 1
+    const element = array[index]
+    array = array[0..index]
+    return element
+}
+
+// abway: array_shift() from Amber 0.4.0 std/array, which 0.5 made failable.
+fun abway_array_shift(ref array) {
+    const element = array[0]
+    array = array[1..len(array)]
+    return element
+}
+
+// abway: array_extract_at() from Amber 0.4.0 std/array, which 0.5 made failable.
+fun abway_array_extract_at(ref array, index) {
+    const element = array[index]
+    array = array[0..index] + array[index + 1..len(array)]
+    return element
+}
+
+// abway: dir_create() from Amber 0.4.0 std/fs, which 0.5 made failable.
+fun abway_dir_create(path: Text): Null {
+    trust $ mkdir -p "{path}" $
+}
+
+// abway: file_chmod() from Amber 0.4.0 std/fs, which 0.5 made failable.
+fun abway_file_chmod(path: Text, mode: Text): Bool {
+    $ [ -f "{path}" ] $ failed {
+        echo("The file {path} doesn't exist!")
+        return false
+    }
+    trust $ chmod "{mode}" "{path}" $
+    return true
+}
+
+main {
+    echo abway_parse_number("12") failed { echo "bad" }
+    let n = abway_parse_number("x") failed { echo "not a number" }
+    echo trust abway_date_posix("%F", "2024-01-02")
+    echo trust abway_date_compare("2024-01-02", "2024-01-01")
+    echo trust abway_date_add("+1 day", "2024-01-02T00:00:00UTC", true)
+    let xs = [1, 2, 3, 4]
+    echo abway_array_first(xs)
+    echo abway_array_last(xs)
+    echo abway_array_pop(xs)
+    echo abway_array_shift(xs)
+    echo xs
+    let ys = [5, 6, 7]
+    echo abway_array_extract_at(ys, 1)
+    echo ys
+    let dir = trust $ mktemp -d $
+    abway_dir_create("{dir}/a/b")
+    echo file_exists("{dir}/a/b")
+    echo abway_file_chmod("/abway-missing", "+x")
+    trust $ rm -rf "{dir}" $
+}

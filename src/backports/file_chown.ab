@@ -1,0 +1,9 @@
+// abway: file_chown() from Amber 0.4.0 std/fs, which 0.5 made failable.
+fun abway_file_chown(path: Text, user: Text): Bool {
+    $ [ -f "{path}" ] || [ -d "{path}" ] $ failed {
+        echo("The file {path} doesn't exist!")
+        return false
+    }
+    trust $ chown -R "{user}" "{path}" $
+    return true
+}

@@ -1,0 +1,7 @@
+// abway: date_add() from Amber 0.4.0 std/date, which 0.5 changed to work on timestamps.
+fun abway_date_add(add: Text, date: Text = "", utc: Bool = false): Text? {
+    const when = date == "" then trust $ date +"%FT%T%Z" $ else date
+    const day = abway_date_posix("%F", when, utc)?
+    const time = abway_date_posix("%T", when, utc)?
+    return abway_date_posix("", "{day} {add} {time}", utc)?
+}

@@ -1,0 +1,9 @@
+// abway: date_posix() from Amber 0.4.0 std/date, which 0.5 removed.
+fun abway_date_posix(format: Text = "", date: Text = "", utc: Bool = false): Text? {
+    const layout = format == "" then "%FT%T%Z" else format
+    const when = date == "" then trust $ date +"%FT%T%Z" $ else date
+    if utc {
+        return $ date --utc -d "{when}" +"{layout}" $?
+    }
+    return $ date -d "{when}" +"{layout}" $?
+}
