@@ -9,7 +9,7 @@ Raising rewrites code written for an older compiler so a newer one runs it the s
 programs can use libraries written for older Amber.
 It was called [retrossil](https://github.com/chaotic-ground/retrossil) up to v0.1.0.
 
-Under construction. Lowering goes from Amber 0.6 to 0.5, and raising from 0.5 to 0.6.
+Under construction. Lowering goes from Amber 0.6 to 0.5, and raising from 0.4 or 0.5 to 0.6.
 
 ## Usage
 

@@ -4,13 +4,28 @@ use tree_sitter::Node;
 
 use crate::{Edit, Error, Version, apply, parse};
 
-/// A standard library function that a release removed, and the copy of it that replaces it.
+/// A standard library function that a release removed or changed, and the copy of the old one
+/// that calls go to instead.
 struct Backport {
     module: &'static str,
     name: &'static str,
     /// The name the copy is defined under.
     copy: &'static str,
     source: &'static str,
+    /// Copies this one calls, which must come before it.
+    requires: &'static [&'static str],
+}
+
+macro_rules! backport {
+    ($module:literal, $name:literal $(, requires $($required:literal),+)?) => {
+        Backport {
+            module: $module,
+            name: $name,
+            copy: concat!("abway_", $name),
+            source: include_str!(concat!("backports/", $name, ".ab")),
+            requires: &[$($(concat!("abway_", $required)),+)?],
+        }
+    };
 }
 
 /// Raises code by one release, to `to`.
@@ -23,17 +38,35 @@ struct Step {
     syntax: fn(&mut Raiser, Node),
 }
 
-const STEPS: &[Step] = &[Step {
-    to: Version::V0_6,
-    backports: &[Backport {
-        module: "env",
-        name: "bash_version",
-        copy: "abway_bash_version",
-        source: include_str!("backports/bash_version.ab"),
-    }],
-    file: rename_redeclared,
-    syntax: syntax_0_6,
-}];
+const STEPS: &[Step] = &[
+    Step {
+        to: Version::V0_5,
+        backports: &[
+            backport!("array", "array_extract_at"),
+            backport!("array", "array_first"),
+            backport!("array", "array_last"),
+            backport!("array", "array_pop"),
+            backport!("array", "array_shift"),
+            backport!("date", "date_add", requires "date_posix"),
+            backport!("date", "date_compare", requires "date_posix"),
+            backport!("date", "date_posix"),
+            backport!("env", "env_const_get"),
+            backport!("fs", "dir_create"),
+            backport!("fs", "file_chmod"),
+            backport!("fs", "file_chown"),
+            backport!("fs", "symlink_create"),
+            backport!("text", "parse_number"),
+        ],
+        file: num_variables,
+        syntax: syntax_0_5,
+    },
+    Step {
+        to: Version::V0_6,
+        backports: &[backport!("env", "bash_version")],
+        file: rename_redeclared,
+        syntax: syntax_0_6,
+    },
+];
 
 /// Raises `source`, written for Amber `from`, so Amber `to` runs it the same way. `from` must be
 /// exact: raising newer code can change what it does. Errors are returned together.
@@ -55,6 +88,16 @@ pub fn raise(source: &str, from: Version, to: Version) -> Result<String, Vec<Err
                 "abway cannot raise code from Amber {version} to {next} yet"
             )));
         };
+        if version == from {
+            let tree = parse(source)?;
+            let root = tree.root_node();
+            let mut cursor = root.walk();
+            state.after_imports = root
+                .children(&mut cursor)
+                .filter(|n| n.kind() == "import_statement")
+                .last()
+                .map_or(0, |n| n.end_position().row + 1);
+        }
         text = raise_step(&text, step, &mut state)?;
         version = next;
     }
@@ -73,9 +116,26 @@ struct State {
     emptied: BTreeSet<usize>,
     /// Whether the original started with a blank line, which removing imports must not add.
     starts_blank: bool,
+    /// 0-based line after the original's last top-level import, or 0.
+    after_imports: usize,
 }
 
 impl State {
+    fn add(&mut self, step: &Step, backport: &'static Backport) {
+        if self.backports.iter().any(|b| b.copy == backport.copy) {
+            return;
+        }
+        for required in backport.requires {
+            let required = step
+                .backports
+                .iter()
+                .find(|b| b.copy == *required)
+                .expect("a required copy is in the same step");
+            self.add(step, required);
+        }
+        self.backports.push(backport);
+    }
+
     fn finish(self, text: String) -> String {
         let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
         for &line in self.emptied.iter().rev() {
@@ -92,23 +152,16 @@ impl State {
         }
         let copies: Vec<&str> = self.backports.iter().map(|b| b.source).collect();
         let copies = copies.join("\n");
-        let tree = parse(&text).expect("raised code still parses");
-        let root = tree.root_node();
-        let mut cursor = root.walk();
-        let last_import = root
-            .children(&mut cursor)
-            .filter(|n| n.kind() == "import_statement")
-            .last();
-        match last_import {
-            Some(import) => {
-                let at = text[import.end_byte()..]
-                    .find('\n')
-                    .map_or(text.len(), |i| import.end_byte() + i + 1);
-                text.insert_str(at, &format!("\n{copies}"));
-            }
-            None => {
+        // Raised code need not parse again (`echo(f() failed { })`), so count lines instead.
+        let removed = self.emptied.range(..self.after_imports).count();
+        match self.after_imports - removed {
+            0 => {
                 let body = text.trim_start_matches('\n');
                 text = format!("{copies}\n{body}");
+            }
+            line => {
+                let at: usize = text.split_inclusive('\n').take(line).map(str::len).sum();
+                text.insert_str(at, &format!("\n{copies}"));
             }
         }
         text
@@ -283,9 +336,7 @@ impl<'a> Raiser<'a> {
                 end: name.end_byte(),
                 text: backport.copy.to_owned(),
             });
-            if !state.backports.iter().any(|b| b.copy == backport.copy) {
-                state.backports.push(backport);
-            }
+            state.add(step, backport);
         }
         (step.syntax)(self, node);
         let mut cursor = node.walk();
@@ -300,6 +351,140 @@ impl<'a> Raiser<'a> {
             end: at,
             text: text.to_owned(),
         });
+    }
+}
+
+/// `let a = 10` makes an `Int` from 0.5, which cannot take the `Num` a division now gives. Each
+/// variable that is assigned a division starts as a `Num` instead.
+fn num_variables(raiser: &mut Raiser, root: Node) {
+    let mut divided = HashSet::new();
+    collect_divided(raiser, root, &mut divided);
+    declare_num(raiser, root, &divided);
+}
+
+fn collect_divided(raiser: &Raiser, node: Node, names: &mut HashSet<String>) {
+    if matches!(node.kind(), "variable_assignment" | "shorthand_assignment")
+        && let (Some(name), Some(value)) = (
+            node.child_by_field_name("name"),
+            node.child_by_field_name("value"),
+        )
+        && (operator(raiser, node) == Some("/=") || has_division(raiser, value))
+    {
+        names.insert(raiser.text(name).to_owned());
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        collect_divided(raiser, child, names);
+    }
+}
+
+fn has_division(raiser: &Raiser, node: Node) -> bool {
+    if node.kind() == "binop" && operator(raiser, node) == Some("/") && !in_index(node) {
+        return true;
+    }
+    let mut cursor = node.walk();
+    node.children(&mut cursor)
+        .any(|child| has_division(raiser, child))
+}
+
+fn declare_num(raiser: &mut Raiser, node: Node, names: &HashSet<String>) {
+    if node.kind() == "variable_init"
+        && let (Some(name), Some(value)) = (
+            node.child_by_field_name("name"),
+            node.child_by_field_name("value"),
+        )
+        && value.kind() == "integer"
+        && names.contains(raiser.text(name))
+    {
+        raiser.insert(value.end_byte(), " as Num");
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        declare_num(raiser, child, names);
+    }
+}
+
+/// Before 0.5 every number was a `Num`; from 0.5 `7 / 2` divides integers.
+fn syntax_0_5(raiser: &mut Raiser, node: Node) {
+    match node.kind() {
+        "binop" if operator(raiser, node) == Some("/") && !in_index(node) => {
+            if let Some(left) = node.child_by_field_name("left") {
+                as_num(raiser, left);
+            }
+        }
+        "shorthand_assignment" if operator(raiser, node) == Some("/=") => {
+            let (Some(name), Some(value)) = (
+                node.child_by_field_name("name"),
+                node.child_by_field_name("value"),
+            ) else {
+                return;
+            };
+            let name_text = raiser.text(name);
+            raiser.edits.push(Edit {
+                start: name.end_byte(),
+                end: value.start_byte(),
+                text: format!(" = ({name_text} as Num) / ("),
+            });
+            raiser.insert(value.end_byte(), ")");
+        }
+        // 0.5 rejects `[1.5, 2]`: every item must have one type.
+        "array" => {
+            let mut cursor = node.walk();
+            let items: Vec<Node> = node.named_children(&mut cursor).collect();
+            if items.iter().any(|n| n.kind() == "number") {
+                for item in items.iter().filter(|n| n.kind() == "integer") {
+                    // Not `2.0`, which prints as `2.0` where 0.4 printed `2`.
+                    raiser.insert(item.end_byte(), " as Num");
+                }
+            }
+        }
+        // 0.4 passed `\"` in a command as a quote; 0.5 keeps the backslash.
+        "escape_sequence"
+            if raiser.text(node) == "\\\""
+                && node.parent().is_some_and(|p| p.kind() == "command") =>
+        {
+            raiser.edits.push(Edit {
+                start: node.start_byte(),
+                end: node.end_byte(),
+                text: "\"".into(),
+            });
+        }
+        _ => {}
+    }
+}
+
+fn operator<'a>(raiser: &Raiser<'a>, node: Node) -> Option<&'a str> {
+    let mut cursor = node.walk();
+    node.children(&mut cursor)
+        .find(|n| !n.is_named())
+        .map(|n| raiser.text(n))
+}
+
+/// Indexes and range bounds must stay integers, and 0.4 failed on fractions there anyway.
+fn in_index(node: Node) -> bool {
+    let mut node = node;
+    while let Some(parent) = node.parent() {
+        match parent.kind() {
+            "subscript" | "range" => return true,
+            "binop" | "parentheses" | "unop" => node = parent,
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn as_num(raiser: &mut Raiser, node: Node) {
+    match node.kind() {
+        "number" => {}
+        "integer" => raiser.insert(node.end_byte(), ".0"),
+        "variable" | "parentheses" | "function_call" | "subscript_expression" => {
+            raiser.insert(node.start_byte(), "(");
+            raiser.insert(node.end_byte(), " as Num)");
+        }
+        _ => {
+            raiser.insert(node.start_byte(), "((");
+            raiser.insert(node.end_byte(), ") as Num)");
+        }
     }
 }
 
@@ -365,7 +550,12 @@ fn parenthesize(raiser: &mut Raiser, node: Node) {
             text: ", ".into(),
         });
     }
-    raiser.insert(last.end_byte(), ")");
+    // `echo f() failed { }` handles `f()`, and `echo` itself cannot fail.
+    let close = match node.child_by_field_name("handler") {
+        Some(handler) if raiser.text(name) == "echo" => handler.end_byte(),
+        _ => last.end_byte(),
+    };
+    raiser.insert(close, ")");
 }
 
 /// 0.6 rejects declaring a name again in the same scope, where 0.5 shadowed it. Each later

@@ -1,0 +1,4 @@
+// abway: dir_create() from Amber 0.4.0 std/fs, which 0.5 made failable.
+fun abway_dir_create(path: Text): Null {
+    trust $ mkdir -p "{path}" $
+}

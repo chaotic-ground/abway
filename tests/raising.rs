@@ -55,8 +55,8 @@ fn raising_down_is_an_error() {
 
 #[test]
 fn unsupported_steps_are_reported() {
-    let errors = raise("", Version::V0_4, Version::V0_6).unwrap_err();
-    assert!(errors[0].message.contains("0.4 to 0.5"));
+    let errors = raise("", Version::V0_3, Version::V0_6).unwrap_err();
+    assert!(errors[0].message.contains("0.3 to 0.4"));
 }
 
 #[test]

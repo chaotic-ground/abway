@@ -1,0 +1,4 @@
+// abway: array_first() from Amber 0.4.0 std/array, which 0.5 made failable.
+fun abway_array_first(array) {
+    return array[0]
+}

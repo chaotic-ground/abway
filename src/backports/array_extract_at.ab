@@ -1,0 +1,6 @@
+// abway: array_extract_at() from Amber 0.4.0 std/array, which 0.5 made failable.
+fun abway_array_extract_at(ref array, index) {
+    const element = array[index]
+    array = array[0..index] + array[index + 1..len(array)]
+    return element
+}

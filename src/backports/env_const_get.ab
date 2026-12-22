@@ -1,0 +1,4 @@
+// abway: env_const_get() from Amber 0.4.0 std/env, which 0.5 removed.
+fun abway_env_const_get(name: Text): Text? {
+    return $ echo \$\{!{nameof name}} $?
+}

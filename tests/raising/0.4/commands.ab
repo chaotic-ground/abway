@@ -1,0 +1,6 @@
+main {
+    let name = "x y"
+    $ printf \"[{name}]\\n\" $?
+    let out = $ echo \"quoted\" $?
+    echo out
+}

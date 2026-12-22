@@ -1,0 +1,10 @@
+// abway: date_compare() from Amber 0.4.0 std/date, which 0.5 removed.
+#[allow_absurd_cast]
+fun abway_date_compare(date_a: Text, date_b: Text = "", utc: Bool = false): Int? {
+    const other = date_b == "" then trust abway_date_posix("", "", utc) else date_b
+    const timestamp_a = abway_date_posix("%s", date_a, utc)? as Int
+    const timestamp_b = abway_date_posix("%s", other, utc)? as Int
+    if timestamp_a > timestamp_b: return 1
+    if timestamp_a == timestamp_b: return 0
+    return -1
+}

@@ -1,0 +1,21 @@
+fun half(n: Num): Num {
+    return (n as Num) / 2
+}
+
+main {
+    let a = 7
+    echo((a as Num) / 2)
+    echo(half(7))
+    echo(1.0 / 8)
+    let xs = [10, 20, 30, 40]
+    echo(xs[len(xs) / 2])
+    let b = 9.0
+    b = (b as Num) / (2 + 2)
+    echo(b)
+    let mixed = [1.5, 2 as Num]
+    echo(mixed)
+    echo(((((2 * 3) as Num) / 4) as Num) / 2)
+    let c = 10 as Num
+    c = (c as Num) / 4
+    echo(c)
+}

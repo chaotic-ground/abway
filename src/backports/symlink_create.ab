@@ -1,0 +1,9 @@
+// abway: symlink_create() from Amber 0.4.0 std/fs, which 0.5 made failable.
+fun abway_symlink_create(origin: Text, destination: Text): Bool {
+    $ [ -f "{origin}" ] $ failed {
+        echo("The file {origin} doesn't exist!")
+        return false
+    }
+    trust $ ln -s "{origin}" "{destination}" $
+    return true
+}

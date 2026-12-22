@@ -1,0 +1,9 @@
+// abway: file_chmod() from Amber 0.4.0 std/fs, which 0.5 made failable.
+fun abway_file_chmod(path: Text, mode: Text): Bool {
+    $ [ -f "{path}" ] $ failed {
+        echo("The file {path} doesn't exist!")
+        return false
+    }
+    trust $ chmod "{mode}" "{path}" $
+    return true
+}

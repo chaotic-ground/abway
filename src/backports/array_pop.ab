@@ -1,0 +1,7 @@
+// abway: array_pop() from Amber 0.4.0 std/array, which 0.5 made failable.
+fun abway_array_pop(ref array) {
+    const index = len(array) - 1
+    const element = array[index]
+    array = array[0..index]
+    return element
+}

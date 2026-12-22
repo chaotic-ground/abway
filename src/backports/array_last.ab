@@ -1,0 +1,4 @@
+// abway: array_last() from Amber 0.4.0 std/array, which 0.5 made failable.
+fun abway_array_last(array) {
+    return array[len(array) - 1]
+}

@@ -1,0 +1,21 @@
+fun half(n: Num): Num {
+    return n / 2
+}
+
+main {
+    let a = 7
+    echo a / 2
+    echo half(7)
+    echo 1 / 8
+    let xs = [10, 20, 30, 40]
+    echo xs[len(xs) / 2]
+    let b = 9.0
+    b /= 2 + 2
+    echo b
+    let mixed = [1.5, 2]
+    echo mixed
+    echo 2 * 3 / 4 / 2
+    let c = 10
+    c = c / 4
+    echo c
+}

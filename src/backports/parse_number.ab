@@ -1,0 +1,6 @@
+// abway: parse_number() from Amber 0.4.0 std/text, which 0.5 replaced with parse_num().
+#[allow_absurd_cast]
+fun abway_parse_number(text: Text): Num? {
+    $ [ -n "{text}" ] && [ "{text}" -eq "{text}" ] 2>/dev/null $?
+    return text as Num
+}
