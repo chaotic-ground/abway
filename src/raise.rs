@@ -28,10 +28,40 @@ macro_rules! backport {
     };
 }
 
+/// A standard library function that a release renamed.
+struct Rename {
+    module: &'static str,
+    name: &'static str,
+    to: &'static str,
+    args: Args,
+}
+
+/// How a renamed function's arguments change.
+#[derive(Clone, Copy, PartialEq)]
+enum Args {
+    Same,
+    /// Adds this argument at the end.
+    Append(&'static str),
+}
+
+const fn rename(module: &'static str, name: &'static str, to: &'static str) -> Rename {
+    Rename {
+        module,
+        name,
+        to,
+        args: Args::Same,
+    }
+}
+
 /// Raises code by one release, to `to`.
 struct Step {
     to: Version,
+    /// Rewrites text the grammar cannot parse, keeping every line where it was.
+    prepare: fn(&str) -> String,
     backports: &'static [Backport],
+    renames: &'static [Rename],
+    /// Standard library functions that became builtins of the same name.
+    builtins: &'static [(&'static str, &'static str)],
     /// Runs once per file, before `syntax`.
     file: fn(&mut Raiser, Node),
     /// Runs on every node.
@@ -40,7 +70,69 @@ struct Step {
 
 const STEPS: &[Step] = &[
     Step {
+        to: Version::V0_4,
+        prepare: loop_in_to_for,
+        // file_chown(path, user) swapped the arguments.
+        backports: &[backport!("fs", "change_owner")],
+        renames: &[
+            rename("array", "array_first_index", "array_find"),
+            rename("array", "array_search", "array_find_all"),
+            rename("array", "includes", "array_contains"),
+            rename("date", "now", "date_now"),
+            rename("env", "get_env_var", "env_var_load"),
+            rename("env", "load_env_file", "env_file_load"),
+            rename("env", "shell_isset", "env_var_test"),
+            rename("env", "shell_constant_set", "env_const_set"),
+            rename("env", "shell_constant_get", "env_const_get"),
+            rename("env", "shell_var_set", "env_var_set"),
+            rename("env", "shell_var_get", "env_var_get"),
+            rename("env", "shell_unset", "env_var_unset"),
+            rename("env", "input", "input_prompt"),
+            rename("env", "confirm", "input_confirm"),
+            rename("env", "printf_escape", "escaped"),
+            rename("env", "text_shell", "styled"),
+            rename("env", "text_bold", "bold"),
+            rename("env", "text_italic", "italic"),
+            rename("env", "text_underlined", "underlined"),
+            rename("env", "color_echo", "echo_colored"),
+            rename("env", "error", "echo_error"),
+            rename("fs", "dir_exist", "dir_exists"),
+            rename("fs", "file_exist", "file_exists"),
+            rename("fs", "create_symbolic_link", "symlink_create"),
+            rename("fs", "create_dir", "dir_create"),
+            Rename {
+                module: "fs",
+                name: "make_executable",
+                to: "file_chmod",
+                args: Args::Append("\"+x\""),
+            },
+            rename("http", "download", "file_download"),
+            rename("math", "sum", "math_sum"),
+            rename("math", "round", "math_round"),
+            rename("math", "floor", "math_floor"),
+            rename("math", "ceil", "math_ceil"),
+            rename("math", "abs", "math_abs"),
+            rename("text", "replace_once", "replace_one"),
+            rename("text", "words", "split_words"),
+            rename("text", "lower", "lowercase"),
+            rename("text", "upper", "uppercase"),
+            rename("text", "parse", "parse_number"),
+            rename("text", "chars", "split_chars"),
+            rename("text", "contains", "text_contains"),
+            rename("text", "reverse", "reversed"),
+            rename("text", "capitalize", "capitalized"),
+            // The `lines` builtin reads a file; the 0.3 function split text.
+            rename("text", "lines", "split_lines"),
+        ],
+        builtins: &[("text", "len"), ("env", "exit")],
+        file: |_, _| {},
+        syntax: syntax_0_4,
+    },
+    Step {
         to: Version::V0_5,
+        prepare: str::to_owned,
+        renames: &[],
+        builtins: &[],
         backports: &[
             backport!("array", "array_extract_at"),
             backport!("array", "array_first"),
@@ -62,7 +154,10 @@ const STEPS: &[Step] = &[
     },
     Step {
         to: Version::V0_6,
+        prepare: str::to_owned,
         backports: &[backport!("env", "bash_version")],
+        renames: &[],
+        builtins: &[],
         file: rename_redeclared,
         syntax: syntax_0_6,
     },
@@ -89,7 +184,7 @@ pub fn raise(source: &str, from: Version, to: Version) -> Result<String, Vec<Err
             )));
         };
         if version == from {
-            let tree = parse(source)?;
+            let tree = parse(&(step.prepare)(source))?;
             let root = tree.root_node();
             let mut cursor = root.walk();
             state.after_imports = root
@@ -172,11 +267,45 @@ struct Raiser<'a> {
     source: &'a str,
     edits: Vec<Edit>,
     errors: Vec<Error>,
-    /// Functions to call by another name: local name to the copy's name.
-    calls: HashMap<String, &'static Backport>,
+    /// Calls to rewrite, by the name they are made under.
+    calls: HashMap<String, Call>,
 }
 
-fn raise_step(source: &str, step: &Step, state: &mut State) -> Result<String, Vec<Error>> {
+#[derive(Clone, Copy)]
+enum Call {
+    Copy(&'static Backport),
+    /// Renamed, and whether the call itself is renamed (not when imported under an alias).
+    Rename(&'static Rename, bool),
+}
+
+enum Found {
+    Copy(&'static Backport),
+    Rename(&'static Rename),
+    Builtin,
+}
+
+fn find(step: &'static Step, module: &str, name: &str) -> Option<Found> {
+    if let Some(b) = step
+        .backports
+        .iter()
+        .find(|b| b.module == module && b.name == name)
+    {
+        return Some(Found::Copy(b));
+    }
+    if let Some(r) = step
+        .renames
+        .iter()
+        .find(|r| r.module == module && r.name == name)
+    {
+        return Some(Found::Rename(r));
+    }
+    step.builtins
+        .contains(&(module, name))
+        .then_some(Found::Builtin)
+}
+
+fn raise_step(source: &str, step: &'static Step, state: &mut State) -> Result<String, Vec<Error>> {
+    let source = &(step.prepare)(source);
     let tree = parse(source)?;
     let root = tree.root_node();
     let mut raiser = Raiser {
@@ -222,20 +351,19 @@ impl<'a> Raiser<'a> {
         });
     }
 
-    /// Drops imports of removed functions and notes which calls go to their copies.
-    fn std_imports(&mut self, root: Node, step: &Step, state: &mut State) {
+    /// Rewrites imports of removed, renamed and now builtin functions, and notes which calls change.
+    fn std_imports(&mut self, root: Node, step: &'static Step, state: &mut State) {
         let mut cursor = root.walk();
         let top: Vec<Node> = root.children(&mut cursor).collect();
         for import in top.iter().filter(|n| n.kind() == "import_statement") {
             let Some(module) = std_module(self, *import) else {
                 continue;
             };
-            let removed: Vec<&'static Backport> = step
-                .backports
-                .iter()
-                .filter(|b| b.module == module)
-                .collect();
-            if removed.is_empty() {
+            if module == "main" && step.to == Version::V0_4 {
+                self.error(
+                    *import,
+                    "std/main from Amber 0.3.0 to 0.3.4 is not supported yet".into(),
+                );
                 continue;
             }
             let mut cursor = import.walk();
@@ -248,47 +376,74 @@ impl<'a> Raiser<'a> {
                 .collect();
 
             if parts.iter().any(|n| n.kind() == "*") {
-                if public {
-                    let names: Vec<&str> = removed.iter().map(|b| b.name).collect();
+                let copies = step.backports.iter().filter(|b| b.module == module);
+                let renames = step.renames.iter().filter(|r| r.module == module);
+                let lost: Vec<&str> = copies
+                    .clone()
+                    .map(|b| b.name)
+                    .chain(renames.clone().map(|r| r.name))
+                    .collect();
+                if public && !lost.is_empty() {
                     self.error(
                         *import,
                         format!(
                             "re-exporting std/{module}, which lost {}, is not supported",
-                            names.join(", ")
+                            lost.join(", ")
                         ),
                     );
                 }
-                for backport in removed {
-                    self.calls.insert(backport.name.to_owned(), backport);
+                for backport in copies {
+                    self.calls
+                        .insert(backport.name.to_owned(), Call::Copy(backport));
+                }
+                for rename in renames {
+                    self.calls
+                        .insert(rename.name.to_owned(), Call::Rename(rename, true));
                 }
                 continue;
             }
 
-            let mut kept = Vec::new();
+            let mut kept: Vec<String> = Vec::new();
+            let mut changed = false;
             for item in &items {
                 let mut cursor = item.walk();
                 let names: Vec<&str> = item
                     .named_children(&mut cursor)
                     .map(|n| self.text(n))
                     .collect();
-                match removed.iter().find(|b| b.name == names[0]) {
-                    Some(backport) if public => {
-                        self.error(
-                            *item,
-                            format!(
-                                "re-exporting {}, which std/{module} lost, is not supported",
-                                backport.name
-                            ),
-                        );
+                let alias = names.get(1).copied();
+                let Some(found) = find(step, module, names[0]) else {
+                    kept.push(self.text(*item).to_owned());
+                    continue;
+                };
+                changed = true;
+                if public && !matches!(found, Found::Builtin) {
+                    self.error(
+                        *item,
+                        format!(
+                            "re-exporting {}, which std/{module} lost, is not supported",
+                            names[0]
+                        ),
+                    );
+                    continue;
+                }
+                let local = alias.unwrap_or(names[0]).to_owned();
+                match found {
+                    Found::Copy(backport) => {
+                        self.calls.insert(local, Call::Copy(backport));
                     }
-                    Some(backport) => {
-                        let local = names.last().copied().unwrap_or(backport.name);
-                        self.calls.insert(local.to_owned(), backport);
+                    Found::Rename(rename) => {
+                        kept.push(match alias {
+                            Some(alias) => format!("{} as {alias}", rename.to),
+                            None => rename.to.to_owned(),
+                        });
+                        self.calls
+                            .insert(local, Call::Rename(rename, alias.is_none()));
                     }
-                    None => kept.push(*item),
+                    Found::Builtin => {}
                 }
             }
-            if kept.len() == items.len() {
+            if !changed {
                 continue;
             }
             if kept.is_empty() {
@@ -304,12 +459,11 @@ impl<'a> Raiser<'a> {
                 [a, b, ..] => &self.source[a.end_byte()..b.start_byte()],
                 _ => ", ",
             };
-            let joined: Vec<&str> = kept.iter().map(|n| self.text(*n)).collect();
-            let mut text = joined.join(separator);
+            let mut text = kept.join(separator);
             let lost = self.source[first.start_byte()..last.end_byte()]
                 .matches('\n')
                 .count()
-                - text.matches('\n').count();
+                .saturating_sub(text.matches('\n').count());
             text.push_str(&"\n".repeat(lost));
             self.edits.push(Edit {
                 start: first.start_byte(),
@@ -326,22 +480,47 @@ impl<'a> Raiser<'a> {
         }
     }
 
-    fn visit(&mut self, node: Node, step: &Step, state: &mut State) {
-        if node.kind() == "function_call"
+    fn visit(&mut self, node: Node, step: &'static Step, state: &mut State) {
+        if matches!(node.kind(), "function_call" | "builtin_expr")
             && let Some(name) = node.child_by_field_name("name")
-            && let Some(backport) = self.calls.get(self.text(name)).copied()
+            && let Some(call) = self.calls.get(self.text(name)).copied()
         {
-            self.edits.push(Edit {
-                start: name.start_byte(),
-                end: name.end_byte(),
-                text: backport.copy.to_owned(),
-            });
-            state.add(step, backport);
+            match call {
+                Call::Copy(backport) => {
+                    self.replace(name, backport.copy);
+                    state.add(step, backport);
+                }
+                Call::Rename(rename, rename_call) => {
+                    if rename_call {
+                        self.replace(name, rename.to);
+                    }
+                    self.fix_arguments(node, rename.args);
+                }
+            }
         }
         (step.syntax)(self, node);
         let mut cursor = node.walk();
         for child in node.children(&mut cursor) {
             self.visit(child, step, state);
+        }
+    }
+
+    fn replace(&mut self, node: Node, text: &str) {
+        self.edits.push(Edit {
+            start: node.start_byte(),
+            end: node.end_byte(),
+            text: text.to_owned(),
+        });
+    }
+
+    fn fix_arguments(&mut self, call: Node, args: Args) {
+        let Some(list) = call.child_by_field_name("arguments") else {
+            return;
+        };
+        let mut cursor = list.walk();
+        let given: Vec<Node> = list.named_children(&mut cursor).collect();
+        if let (Args::Append(extra), [.., last]) = (args, given.as_slice()) {
+            self.insert(last.end_byte(), &format!(", {extra}"));
         }
     }
 
@@ -351,6 +530,94 @@ impl<'a> Raiser<'a> {
             end: at,
             text: text.to_owned(),
         });
+    }
+}
+
+/// 0.4 renamed `unsafe` to `trust`.
+fn syntax_0_4(raiser: &mut Raiser, node: Node) {
+    if !node.is_named() && node.kind() == "unsafe" {
+        raiser.replace(node, "trust");
+    }
+}
+
+/// Where the scanner in [`loop_in_to_for`] is.
+enum Mode {
+    /// Code, with the depth of `{` opened in it.
+    Code(usize),
+    Text,
+    Command,
+}
+
+/// 0.4 renamed `loop x in xs` to `for x in xs`, and the grammar knows only the new spelling.
+fn loop_in_to_for(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut out = String::with_capacity(source.len());
+    let mut modes = vec![Mode::Code(0)];
+    let mut i = 0;
+    let mut copied = 0;
+    while i < bytes.len() {
+        let c = bytes[i];
+        match modes.last_mut().expect("the outer code stays") {
+            Mode::Code(depth) => match c {
+                b'"' => modes.push(Mode::Text),
+                b'$' => modes.push(Mode::Command),
+                b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                    i = source[i..].find('\n').map_or(bytes.len(), |n| i + n);
+                    continue;
+                }
+                b'{' => *depth += 1,
+                b'}' if *depth > 0 => *depth -= 1,
+                // Closes an interpolation.
+                b'}' if modes.len() > 1 => {
+                    modes.pop();
+                }
+                _ if starts_loop_in(source, i) => {
+                    out.push_str(&source[copied..i]);
+                    out.push_str("for");
+                    i += "loop".len();
+                    copied = i;
+                    continue;
+                }
+                _ => {}
+            },
+            Mode::Text | Mode::Command => match c {
+                b'\\' => i += 1,
+                b'"' if matches!(modes.last(), Some(Mode::Text)) => {
+                    modes.pop();
+                }
+                b'$' if matches!(modes.last(), Some(Mode::Command)) => {
+                    modes.pop();
+                }
+                b'{' => modes.push(Mode::Code(0)),
+                _ => {}
+            },
+        }
+        i += 1;
+    }
+    out.push_str(&source[copied..]);
+    out
+}
+
+/// Whether `loop` starts at `at` as `loop x in` or `loop i, x in`.
+fn starts_loop_in(source: &str, at: usize) -> bool {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    if !source[at..].starts_with("loop") || source[..at].ends_with(word) {
+        return false;
+    }
+    let rest = &source[at + "loop".len()..];
+    if !rest.starts_with(char::is_whitespace) {
+        return false;
+    }
+    let mut tokens = rest
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|t| !t.is_empty());
+    if tokens.next().is_none_or(|t| !t.chars().all(word)) {
+        return false;
+    }
+    match tokens.next() {
+        Some("in") => true,
+        Some(second) if second.chars().all(word) => tokens.next() == Some("in"),
+        _ => false,
     }
 }
 

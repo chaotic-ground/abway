@@ -50,6 +50,10 @@ jobs:
             amber: 0.4.0-alpha
             fixtures: tests/raising/0.4
             direction: raise
+          - target: "0.6"
+            amber: 0.3.5-alpha
+            fixtures: tests/raising/0.3
+            direction: raise
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

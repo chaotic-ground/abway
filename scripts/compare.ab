@@ -10,7 +10,10 @@ fun version(amber: Text): Text {
 // Builds and runs with bash, as `amber run` also prints a separator line after warnings.
 fun run(amber: Text, source: Text, temp: Text): Text {
     $ "{amber}" build "{source}" "{temp}/run.sh" 2>/dev/null $ failed {
-        return "abway: {source} does not compile"
+        // Amber 0.3 has no subcommands.
+        $ "{amber}" "{source}" "{temp}/run.sh" 2>/dev/null $ failed {
+            return "abway: {source} does not compile"
+        }
     }
     return $ bash "{temp}/run.sh" 2>/dev/null $ failed {
         // A failing fixture still prints what it printed before failing.

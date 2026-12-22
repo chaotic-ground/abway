@@ -54,9 +54,42 @@ fn raising_down_is_an_error() {
 }
 
 #[test]
-fn unsupported_steps_are_reported() {
-    let errors = raise("", Version::V0_3, Version::V0_6).unwrap_err();
-    assert!(errors[0].message.contains("0.3 to 0.4"));
+fn std_main_is_reported() {
+    let errors = raise(
+        "import { input } from \"std/main\"\n",
+        Version::V0_3,
+        Version::V0_6,
+    )
+    .unwrap_err();
+    assert!(errors[0].message.contains("std/main"));
+}
+
+#[test]
+fn renamed_imports_keep_aliases() {
+    let raised = raise(
+        "import { upper as up, lower } from \"std/text\"\necho up(lower(\"A\"))\n",
+        Version::V0_3,
+        Version::V0_4,
+    )
+    .unwrap();
+    assert_eq!(
+        raised,
+        "import { uppercase as up, lowercase } from \"std/text\"\necho up(lowercase(\"A\"))\n"
+    );
+}
+
+#[test]
+fn loop_in_is_found_outside_text_only() {
+    let raised = raise(
+        "echo \"loop x in {\"loop y in\"}\"\nloop x in [1] {\n    echo x\n}\n",
+        Version::V0_3,
+        Version::V0_4,
+    )
+    .unwrap();
+    assert_eq!(
+        raised,
+        "echo \"loop x in {\"loop y in\"}\"\nfor x in [1] {\n    echo x\n}\n"
+    );
 }
 
 #[test]

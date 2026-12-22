@@ -1,0 +1,19 @@
+import { len, upper, contains, lines } from "std/text"
+import { includes } from "std/array"
+import { file_exist, make_executable, change_owner } from "std/fs"
+import * from "std/math"
+
+main {
+    let xs = [3, 1, 2]
+    echo len(xs)
+    echo upper("abc")
+    echo contains("abc", "b")
+    echo includes(xs, 2)
+    echo sum(xs)
+    loop line in lines("one\ntwo") {
+        echo "[{line}]"
+    }
+    echo file_exist("/abway-missing")
+    echo make_executable("/abway-missing")
+    echo change_owner(unsafe $whoami$, "/abway-missing")
+}
