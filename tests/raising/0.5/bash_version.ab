@@ -1,0 +1,8 @@
+import { bash_version, env_var_get } from "std/env"
+
+main {
+    let version = bash_version()
+    echo("bash {version[0]} has {len(version)} parts")
+    let shell = trust env_var_get("BASH")
+    echo(len(shell) > 0)
+}

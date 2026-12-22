@@ -1,0 +1,5 @@
+echo("before")
+if true {
+    exit(0)
+}
+echo("not reached")

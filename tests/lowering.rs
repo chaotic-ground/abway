@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use abway::{Target, lower};
+use abway::{Version, lower};
 
 #[test]
 fn fixtures_lower_to_their_snapshots() {
@@ -21,7 +21,7 @@ fn fixtures_lower_to_their_snapshots() {
             else {
                 continue;
             };
-            let target: Target = target.parse().unwrap();
+            let target: Version = target.parse().unwrap();
             let source = fs::read_to_string(dir.join(format!("{stem}.ab"))).unwrap();
             let expected = fs::read_to_string(&path).unwrap();
             let actual = lower(&source, target).unwrap();
@@ -41,7 +41,7 @@ fn fixtures_lower_to_their_snapshots() {
 fn union_types_are_reported_not_passed_through() {
     let errors = lower(
         "fun show(v: Int | Text) {\n    echo(\"{v}\")\n}\n",
-        Target::V0_5,
+        Version::V0_5,
     )
     .unwrap_err();
     assert_eq!(errors.len(), 1);
@@ -51,18 +51,18 @@ fn union_types_are_reported_not_passed_through() {
 
 #[test]
 fn public_destructuring_is_reported() {
-    let errors = lower("pub const [a, b] = [\"x\", \"y\"]\n", Target::V0_5).unwrap_err();
+    let errors = lower("pub const [a, b] = [\"x\", \"y\"]\n", Version::V0_5).unwrap_err();
     assert!(errors[0].message.contains("public variable"));
 }
 
 #[test]
 fn syntax_errors_are_reported() {
-    let errors = lower("let = \n", Target::V0_5).unwrap_err();
+    let errors = lower("let = \n", Version::V0_5).unwrap_err();
     assert_eq!(errors[0].message, "syntax error");
 }
 
 #[test]
 fn bare_status_is_left_alone() {
     let source = "$ false $ failed {\n    echo(\"{status}\")\n}\n";
-    assert_eq!(lower(source, Target::V0_5).unwrap(), source);
+    assert_eq!(lower(source, Version::V0_5).unwrap(), source);
 }

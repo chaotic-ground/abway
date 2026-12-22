@@ -30,6 +30,8 @@ jobs:
   # Runs each fixture with the newest Amber and its lowered form with the target Amber, and
   # requires the same output, so a snapshot that compiles but behaves differently still fails.
   amber:
+    # Named by the converted-to version and the older compiler, as required checks expect.
+    name: amber (${{ matrix.target }}, ${{ matrix.amber }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -38,6 +40,12 @@ jobs:
         include:
           - target: "0.5"
             amber: 0.5.1-alpha
+            fixtures: tests/lowering/0.6
+            direction: lower
+          - target: "0.6"
+            amber: 0.5.1-alpha
+            fixtures: tests/raising/0.5
+            direction: raise
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -62,6 +70,13 @@ jobs:
 
       - env:
           TARGET: ${{ matrix.target }}
+          FIXTURES: ${{ matrix.fixtures }}
+          DIRECTION: ${{ matrix.direction }}
         run: |
-          "$RUNNER_TEMP/new/amber" run scripts/compare.ab \
-            "$RUNNER_TEMP/new/amber" "$(command -v amber)" "$TARGET"
+          new="$RUNNER_TEMP/new/amber"
+          old="$(command -v amber)"
+          if [ "$DIRECTION" = lower ]; then
+            "$new" run scripts/compare.ab "$FIXTURES" "$new" "$old" "$TARGET"
+          else
+            "$new" run scripts/compare.ab "$FIXTURES" "$old" "$new" "$TARGET"
+          fi

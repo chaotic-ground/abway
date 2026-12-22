@@ -1,5 +1,5 @@
-// Usage: amber run scripts/compare.ab NEW_AMBER OLD_AMBER TARGET
-// Runs each fixture with NEW and its lowered form with OLD, and requires the same output.
+// Usage: amber run scripts/compare.ab FIXTURES ORIGINAL_AMBER CONVERTED_AMBER SUFFIX
+// Runs each FIXTURES/<name>.ab with ORIGINAL and <name>.SUFFIX.ab with CONVERTED; outputs must match.
 import { file_glob, file_write, temp_dir_create } from "std/fs"
 import { replace, split } from "std/text"
 
@@ -7,24 +7,29 @@ fun version(amber: Text): Text {
     return trust $ "{amber}" --version $
 }
 
-fun run(amber: Text, source: Text): Text {
-    return $ "{amber}" run "{source}" 2>/dev/null $ failed {
+// Builds and runs with bash, as `amber run` also prints a separator line after warnings.
+fun run(amber: Text, source: Text, temp: Text): Text {
+    $ "{amber}" build "{source}" "{temp}/run.sh" 2>/dev/null $ failed {
+        return "abway: {source} does not compile"
+    }
+    return $ bash "{temp}/run.sh" 2>/dev/null $ failed {
         // A failing fixture still prints what it printed before failing.
     }
 }
 
 main(args) {
-    if len(args) != 4 {
-        echo("Usage: amber run scripts/compare.ab NEW_AMBER OLD_AMBER TARGET")
+    if len(args) != 5 {
+        echo("Usage: amber run scripts/compare.ab FIXTURES ORIGINAL_AMBER CONVERTED_AMBER SUFFIX")
         exit(2)
     }
-    const new = args[1]
-    const old = args[2]
-    const target = args[3]
-    const new_version = version(new)
-    const old_version = version(old)
-    echo("Comparing {new_version} with {old_version}")
-    if new_version == old_version {
+    const fixtures = args[1]
+    const original = args[2]
+    const converted = args[3]
+    const suffix = args[4]
+    const original_version = version(original)
+    const converted_version = version(converted)
+    echo("Comparing {original_version} with {converted_version}")
+    if original_version == converted_version {
         echo("::error::both compilers are the same version")
         exit(1)
     }
@@ -34,19 +39,19 @@ main(args) {
         exit(1)
     }
     let failed_count = 0
-    for source in file_glob("tests/lowering/*/*.ab") {
+    for source in file_glob("{fixtures}/*.ab") {
         const parts = split(source, "/")
         const name = parts[len(parts) - 1]
-        // Skip lowered snapshots such as hello.0.5.ab.
+        // Skip converted snapshots such as hello.0.5.ab.
         if len(split(name, ".")) != 2: continue
-        const snapshot = replace(name, ".ab", ".{target}.ab")
-        const lowered = replace(source, "/{name}", "/{snapshot}")
-        const expected = run(new, source)
-        const actual = run(old, lowered)
+        const snapshot = replace(name, ".ab", ".{suffix}.ab")
+        const output = replace(source, "/{name}", "/{snapshot}")
+        const expected = run(original, source, temp)
+        const actual = run(converted, output, temp)
         if expected == actual {
             echo("ok: {source}")
         } else {
-            echo("::error file={source}::output differs between {new_version} and {old_version}")
+            echo("::error file={source}::output differs between {original_version} and {converted_version}")
             trust file_write("{temp}/expected", expected)
             trust file_write("{temp}/actual", actual)
             trust $ diff "{temp}/expected" "{temp}/actual" $

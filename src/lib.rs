@@ -1,40 +1,100 @@
-//! Lowers Amber source written for a newer compiler into source an older compiler accepts.
+//! Moves Amber source between compiler versions: [`lower`] for an older compiler, [`raise`] for
+//! a newer one.
 
 use std::fmt;
 
-use tree_sitter::{Node, Parser};
+use tree_sitter::{Node, Parser, Tree};
 
-/// An Amber release that abway can lower code to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Target {
-    /// Amber 0.5.1-alpha.
+mod lower;
+mod raise;
+
+pub use lower::lower;
+pub use raise::raise;
+
+/// An Amber release line. Patch releases of one line are treated alike.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Version {
+    /// Amber 0.3.0-alpha to 0.3.5-alpha.
+    V0_3,
+    /// Amber 0.4.0-alpha.
+    V0_4,
+    /// Amber 0.5.0-alpha and 0.5.1-alpha.
     V0_5,
+    /// Amber 0.6.0-alpha.
+    V0_6,
 }
 
-impl std::str::FromStr for Target {
-    type Err = String;
+impl Version {
+    /// Every version abway knows, oldest first.
+    pub const ALL: [Version; 4] = [Version::V0_3, Version::V0_4, Version::V0_5, Version::V0_6];
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "0.5" | "0.5.1" | "0.5.1-alpha" => Ok(Target::V0_5),
-            _ => Err(format!(
-                "unsupported target Amber version '{s}'; supported: 0.5"
-            )),
+    fn minor(self) -> u32 {
+        match self {
+            Version::V0_3 => 3,
+            Version::V0_4 => 4,
+            Version::V0_5 => 5,
+            Version::V0_6 => 6,
         }
+    }
+
+    fn next(self) -> Option<Version> {
+        Version::ALL
+            .into_iter()
+            .find(|v| v.minor() == self.minor() + 1)
     }
 }
 
-/// Why a file could not be lowered.
+impl fmt::Display for Version {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "0.{}", self.minor())
+    }
+}
+
+impl std::str::FromStr for Version {
+    type Err = String;
+
+    /// Accepts `0.4`, `0.4.0` and `0.4.0-alpha`.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let unsupported = || {
+            let known: Vec<String> = Version::ALL.iter().map(Version::to_string).collect();
+            format!(
+                "unsupported Amber version '{s}'; supported: {}",
+                known.join(", ")
+            )
+        };
+        let release = s.split_once('-').map_or(s, |(release, _)| release);
+        let mut parts = release.split('.');
+        let (Some("0"), Some(minor), patch, None) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            return Err(unsupported());
+        };
+        if patch.is_some_and(|p| p.parse::<u32>().is_err()) {
+            return Err(unsupported());
+        }
+        let minor: u32 = minor.parse().map_err(|_| unsupported())?;
+        Version::ALL
+            .into_iter()
+            .find(|v| v.minor() == minor)
+            .ok_or_else(unsupported)
+    }
+}
+
+/// Why a file could not be converted.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Error {
-    /// 1-based line of the offending code.
+    /// 1-based line of the offending code, or 0 when the error is about the whole file.
     pub line: usize,
     pub message: String,
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "line {}: {}", self.line, self.message)
+        if self.line == 0 {
+            write!(f, "{}", self.message)
+        } else {
+            write!(f, "line {}: {}", self.line, self.message)
+        }
     }
 }
 
@@ -46,17 +106,7 @@ struct Edit {
     text: String,
 }
 
-struct Lowerer<'a> {
-    source: &'a str,
-    edits: Vec<Edit>,
-    errors: Vec<Error>,
-    temp_count: usize,
-}
-
-/// Lowers `source` to Amber that the `target` compiler accepts. Every construct the target
-/// lacks is rewritten or reported, and all errors are returned together.
-pub fn lower(source: &str, target: Target) -> Result<String, Vec<Error>> {
-    let Target::V0_5 = target;
+fn parse(source: &str) -> Result<Tree, Vec<Error>> {
     let mut parser = Parser::new();
     parser
         .set_language(&tree_sitter_amber::language())
@@ -71,19 +121,7 @@ pub fn lower(source: &str, target: Target) -> Result<String, Vec<Error>> {
             message: "syntax error".into(),
         }]);
     }
-
-    let mut lowerer = Lowerer {
-        source,
-        edits: Vec::new(),
-        errors: Vec::new(),
-        temp_count: 0,
-    };
-    lowerer.visit(root);
-    if !lowerer.errors.is_empty() {
-        return Err(lowerer.errors);
-    }
-
-    Ok(apply(source, lowerer.edits, 0))
+    Ok(tree)
 }
 
 /// Applies non-overlapping `edits`, whose offsets count from `offset`, to `text`.
@@ -104,101 +142,26 @@ fn first_error(node: Node) -> Option<Node> {
     node.children(&mut cursor).find_map(first_error)
 }
 
-impl Lowerer<'_> {
-    fn text(&self, node: Node) -> &str {
-        &self.source[node.byte_range()]
-    }
+#[cfg(test)]
+mod tests {
+    use super::Version;
 
-    fn unsupported(&mut self, node: Node, what: &str) {
-        self.errors.push(Error {
-            line: node.start_position().row + 1,
-            message: format!("{what} is not supported by Amber 0.5 and abway cannot lower it yet"),
-        });
-    }
-
-    fn visit(&mut self, node: Node) {
-        match node.kind() {
-            "variable_init_destruct" | "variable_set_destruct" => {
-                self.lower_destructuring(node);
-                return;
-            }
-            "status" => self.lower_status(node),
-            "type_name" if node.named_child_count() > 1 => {
-                self.unsupported(node, "a union type");
-            }
-            _ => {}
+    #[test]
+    fn versions_parse_with_or_without_patch_and_suffix() {
+        for s in ["0.4", "0.4.0", "0.4.0-alpha"] {
+            assert_eq!(s.parse(), Ok(Version::V0_4));
         }
-        let mut cursor = node.walk();
-        for child in node.children(&mut cursor) {
-            self.visit(child);
+        assert_eq!("0.5.1-alpha".parse(), Ok(Version::V0_5));
+        for s in ["0.2", "1.0", "0.4.x", "0.4.0.0", "", "nightly"] {
+            assert!(s.parse::<Version>().is_err(), "{s} parsed");
         }
     }
 
-    /// `status()` became the spelling in 0.6; 0.5 only knows `status`.
-    fn lower_status(&mut self, node: Node) {
-        let text = self.text(node);
-        if text != "status" {
-            self.edits.push(Edit {
-                start: node.start_byte(),
-                end: node.end_byte(),
-                text: "status".into(),
-            });
-        }
-    }
-
-    /// `let [a, b] = value` becomes a temporary array and one declaration per name.
-    fn lower_destructuring(&mut self, node: Node) {
-        let mut cursor = node.walk();
-        let children: Vec<Node> = node.children(&mut cursor).collect();
-        if children.iter().any(|c| c.kind() == "pub") {
-            self.unsupported(node, "a public variable");
-            return;
-        }
-        let keyword = children
-            .iter()
-            .find(|c| matches!(c.kind(), "let" | "const"))
-            .map(|c| self.text(*c).to_owned());
-        let names: Vec<String> = children
-            .iter()
-            .filter(|c| c.kind() == "variable")
-            .map(|c| self.text(*c).to_owned())
-            .collect();
-        let value = node
-            .child_by_field_name("value")
-            .expect("grammar requires a value");
-        // The value and its handler move to the temporary's declaration; lower what is inside
-        // them first, then carry those edits along with the text.
-        let tail_start = value.start_byte();
-        let before = self.edits.len();
-        for child in children.iter().filter(|c| c.start_byte() >= tail_start) {
-            self.visit(*child);
-        }
-        let inner: Vec<Edit> = self.edits.drain(before..).collect();
-        let tail = apply(&self.source[tail_start..node.end_byte()], inner, tail_start);
-
-        let line_start = self.source[..node.start_byte()]
-            .rfind('\n')
-            .map_or(0, |i| i + 1);
-        let indent: String = self.source[line_start..node.start_byte()]
-            .chars()
-            .take_while(|c| c.is_whitespace())
-            .collect();
-
-        self.temp_count += 1;
-        let temp = format!("__abway_destruct_{}", self.temp_count);
-        let mut text = format!("let {temp} = {tail}");
-        for (i, name) in names.iter().enumerate() {
-            text.push('\n');
-            text.push_str(&indent);
-            match &keyword {
-                Some(kw) => text.push_str(&format!("{kw} {name} = {temp}[{i}]")),
-                None => text.push_str(&format!("{name} = {temp}[{i}]")),
-            }
-        }
-        self.edits.push(Edit {
-            start: node.start_byte(),
-            end: node.end_byte(),
-            text,
-        });
+    #[test]
+    fn versions_order_and_print_by_minor() {
+        assert!(Version::V0_3 < Version::V0_6);
+        assert_eq!(Version::V0_5.to_string(), "0.5");
+        assert_eq!(Version::V0_5.next(), Some(Version::V0_6));
+        assert_eq!(Version::V0_6.next(), None);
     }
 }
