@@ -2,12 +2,14 @@ module "repo" {
   source = "git::https://github.com/chaotic-ground/terraform-github-chaotic-repository?ref=v1.0.1"
 
   name        = "abway"
-  description = ""
+  description = "Run Amber code across Amber compiler versions: syntax lowering and standard library backports"
   required_checks = [
     "actionlint",
+    "amber (0.5, 0.5.1-alpha)",
     "no-long-comments",
     "repository-only",
     "rumdl",
+    "rust",
     "semantic-pull-request",
     "taplo",
     "typos",
