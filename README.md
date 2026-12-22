@@ -9,7 +9,7 @@ Raising rewrites code written for an older compiler so a newer one runs it the s
 programs can use libraries written for older Amber.
 It was called [retrossil](https://github.com/chaotic-ground/retrossil) up to v0.1.0.
 
-Under construction. Lowering goes from Amber 0.6 to 0.5, and raising from 0.4 or 0.5 to 0.6.
+Under construction. Lowering goes from Amber 0.6 to 0.5, and raising from 0.3.5, 0.4 or 0.5 to 0.6.
 
 ## Usage
 
@@ -24,7 +24,8 @@ Features not lowered yet are passed through unchanged. Each one is tracked in an
 The library has the same two entry points, `abway::lower` and `abway::raise`, which take and
 return the source of one file. Raising needs the exact version the code was written for, as some
 rewrites change what newer code does. It changes only imports of standard library functions that
-were removed, and puts a copy of each one it needs into the file.
+were renamed, removed or changed, and puts a copy of each removed or changed one it needs into
+the file.
 
 ## Development
 

@@ -1,0 +1,15 @@
+let xs = ["a", "b"]
+loop i, x in xs {
+    echo "{i}: {x}"
+}
+loop n in 0..3 {
+    // loop i in this comment stays
+    echo "loop n in text stays {n}"
+}
+let count = 0
+loop {
+    count += 1
+    if count == 2: break
+}
+echo count
+unsafe $echo "unsafe {xs[0]}"$

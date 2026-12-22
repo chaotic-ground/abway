@@ -1,0 +1,38 @@
+import { uppercase, text_contains, split_lines } from "std/text"
+import { array_contains } from "std/array"
+import { file_exists } from "std/fs"
+import * from "std/math"
+
+// abway: change_owner() from Amber 0.3.5 std/fs, which 0.4 renamed to file_chown(path, user).
+fun abway_change_owner(user: Text, path: Text): Bool {
+    $ [ -f "{path}" ] || [ -d "{path}" ] $ failed {
+        return false
+    }
+    trust $ chown -R "{user}" "{path}" $
+    return true
+}
+
+// abway: file_chmod() from Amber 0.4.0 std/fs, which 0.5 made failable.
+fun abway_file_chmod(path: Text, mode: Text): Bool {
+    $ [ -f "{path}" ] $ failed {
+        echo("The file {path} doesn't exist!")
+        return false
+    }
+    trust $ chmod "{mode}" "{path}" $
+    return true
+}
+
+main {
+    let xs = [3, 1, 2]
+    echo(len(xs))
+    echo(uppercase("abc"))
+    echo(text_contains("abc", "b"))
+    echo(array_contains(xs, 2))
+    echo(math_sum(xs))
+    for line in split_lines("one\ntwo") {
+        echo("[{line}]")
+    }
+    echo(file_exists("/abway-missing"))
+    echo(abway_file_chmod("/abway-missing", "+x"))
+    echo(abway_change_owner(trust $whoami$, "/abway-missing"))
+}
