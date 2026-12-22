@@ -1,0 +1,22 @@
+fun bump(a: Int): Int {
+    let a = a + 1
+    return a
+}
+
+let left = [1, 2]
+echo(len(left))
+let left = "now text"
+echo("{left} has {len(left)} characters")
+if true {
+    let left = 3
+    let left = left * 2
+    echo(left)
+}
+echo(left)
+const total = bump(1)
+let total = total + bump(total)
+echo(total)
+for i in [1, 2] {
+    let i = i * 10
+    echo(i)
+}

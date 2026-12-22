@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use tree_sitter::Node;
 
@@ -17,6 +17,9 @@ struct Backport {
 struct Step {
     to: Version,
     backports: &'static [Backport],
+    /// Runs once per file, before `syntax`.
+    file: fn(&mut Raiser, Node),
+    /// Runs on every node.
     syntax: fn(&mut Raiser, Node),
 }
 
@@ -28,6 +31,7 @@ const STEPS: &[Step] = &[Step {
         copy: "abway_bash_version",
         source: include_str!("backports/bash_version.ab"),
     }],
+    file: rename_redeclared,
     syntax: syntax_0_6,
 }];
 
@@ -129,6 +133,7 @@ fn raise_step(source: &str, step: &Step, state: &mut State) -> Result<String, Ve
         calls: HashMap::new(),
     };
     raiser.std_imports(root, step, state);
+    (step.file)(&mut raiser, root);
     raiser.visit(root, step, state);
     if !raiser.errors.is_empty() {
         return Err(raiser.errors);
@@ -361,4 +366,142 @@ fn parenthesize(raiser: &mut Raiser, node: Node) {
         });
     }
     raiser.insert(last.end_byte(), ")");
+}
+
+/// 0.6 rejects declaring a name again in the same scope, where 0.5 shadowed it. Each later
+/// declaration gets a fresh name, and so do the uses it shadows.
+fn rename_redeclared(raiser: &mut Raiser, root: Node) {
+    let mut taken = HashSet::new();
+    collect_variables(raiser, root, &mut taken);
+    let mut scopes = Scopes {
+        stack: vec![HashMap::new()],
+        taken,
+    };
+    scopes.walk(raiser, root);
+}
+
+fn collect_variables(raiser: &Raiser, node: Node, names: &mut HashSet<String>) {
+    if node.kind() == "variable" {
+        names.insert(raiser.text(node).to_owned());
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        collect_variables(raiser, child, names);
+    }
+}
+
+struct Scopes {
+    /// Innermost last: the name each declared name is spelled as now.
+    stack: Vec<HashMap<String, String>>,
+    taken: HashSet<String>,
+}
+
+impl Scopes {
+    fn declare(&mut self, raiser: &mut Raiser, name: Node) {
+        let text = raiser.text(name);
+        let scope = self.stack.last_mut().expect("the file scope stays");
+        if !scope.contains_key(text) {
+            scope.insert(text.to_owned(), text.to_owned());
+            return;
+        }
+        let fresh = (2..)
+            .map(|n| format!("{text}_{n}"))
+            .find(|n| !self.taken.contains(n))
+            .expect("some suffix is free");
+        self.taken.insert(fresh.clone());
+        raiser.edits.push(Edit {
+            start: name.start_byte(),
+            end: name.end_byte(),
+            text: fresh.clone(),
+        });
+        self.stack
+            .last_mut()
+            .expect("the file scope stays")
+            .insert(text.to_owned(), fresh);
+    }
+
+    fn resolve(&self, raiser: &mut Raiser, name: Node) {
+        let text = raiser.text(name);
+        let spelled = self.stack.iter().rev().find_map(|s| s.get(text));
+        if let Some(spelled) = spelled.filter(|s| s.as_str() != text) {
+            raiser.edits.push(Edit {
+                start: name.start_byte(),
+                end: name.end_byte(),
+                text: spelled.clone(),
+            });
+        }
+    }
+
+    fn children(&mut self, raiser: &mut Raiser, node: Node) {
+        let mut cursor = node.walk();
+        let children: Vec<Node> = node.children(&mut cursor).collect();
+        for child in children {
+            self.walk(raiser, child);
+        }
+    }
+
+    fn scoped(&mut self, raiser: &mut Raiser, f: impl FnOnce(&mut Self, &mut Raiser)) {
+        self.stack.push(HashMap::new());
+        f(self, raiser);
+        self.stack.pop();
+    }
+
+    fn walk(&mut self, raiser: &mut Raiser, node: Node) {
+        let name = node.child_by_field_name("name");
+        match node.kind() {
+            "import_statement" => {}
+            "variable" => self.resolve(raiser, node),
+            "block" => self.scoped(raiser, |s, r| s.children(r, node)),
+            // Parameters share the body's scope.
+            "function_definition" => self.scoped(raiser, |s, r| {
+                let mut cursor = node.walk();
+                let parts: Vec<Node> = node.children(&mut cursor).collect();
+                for part in parts {
+                    match part.kind() {
+                        "function_parameter_list" => {
+                            let mut cursor = part.walk();
+                            let items: Vec<Node> = part.named_children(&mut cursor).collect();
+                            for item in items {
+                                if let Some(param) = item.child_by_field_name("name") {
+                                    s.declare(r, param);
+                                }
+                            }
+                        }
+                        "block" => s.children(r, part),
+                        _ => {}
+                    }
+                }
+            }),
+            "main_block" | "for_loop" => self.scoped(raiser, |s, r| {
+                let mut cursor = node.walk();
+                let parts: Vec<Node> = node.children(&mut cursor).collect();
+                for part in parts {
+                    if part.kind() == "variable" {
+                        s.declare(r, part);
+                    } else {
+                        s.walk(r, part);
+                    }
+                }
+            }),
+            "function_call" => {
+                let mut cursor = node.walk();
+                let parts: Vec<Node> = node.children(&mut cursor).collect();
+                for part in parts.into_iter().filter(|p| Some(*p) != name) {
+                    self.walk(raiser, part);
+                }
+            }
+            // The value is read before the new name exists.
+            "variable_init" => {
+                let mut cursor = node.walk();
+                let parts: Vec<Node> = node.children(&mut cursor).collect();
+                for part in parts.into_iter().filter(|p| Some(*p) != name) {
+                    self.walk(raiser, part);
+                }
+                if let Some(name) = name {
+                    self.declare(raiser, name);
+                }
+            }
+            _ => self.children(raiser, node),
+        }
+    }
 }
