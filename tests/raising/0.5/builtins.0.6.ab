@@ -1,0 +1,18 @@
+main {
+    let x = 2
+    echo("plain")
+    echo((x + 1) * 2)
+    $ false $ failed {
+        echo("status {status()}")
+    }
+    cd("/") failed { exit(status()) }
+    echo(trust $ pwd $)
+    for line in trust lines("/abway-missing") {
+        echo(line)
+    }
+    echo(len(trust lines("/etc/hostname")))
+    trust mv("/abway-missing", "/abway-missing-too")
+    echo(status())
+    cd("/abway-missing") failed { exit(status()) }
+    echo("not reached")
+}

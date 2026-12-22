@@ -1,0 +1,4 @@
+import { bash_version } from "std/env"
+
+let major = bash_version()[0]
+echo(major > 2)

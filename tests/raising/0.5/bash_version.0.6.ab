@@ -1,0 +1,17 @@
+import { env_var_get } from "std/env"
+
+// abway: bash_version() from Amber 0.5.1 std/env, which 0.6 removed.
+#[allow_absurd_cast]
+fun abway_bash_version(): [Int] {
+    const major = trust $ echo "\$\{BASH_VERSINFO[0]}" $ as Int
+    const minor = trust $ echo "\$\{BASH_VERSINFO[1]}" $ as Int
+    const patch = trust $ echo "\$\{BASH_VERSINFO[2]}" $ as Int
+    return [major, minor, patch]
+}
+
+main {
+    let version = abway_bash_version()
+    echo("bash {version[0]} has {len(version)} parts")
+    let shell = trust env_var_get("BASH")
+    echo(len(shell) > 0)
+}
