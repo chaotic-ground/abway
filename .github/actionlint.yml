@@ -1,0 +1,6 @@
+---
+# actionlint 1.7.12 does not know the `$/` self-repository syntax yet; drop this once it does.
+paths:
+  .github/workflows/**/*.{yml,yaml}:
+    ignore:
+      - 'reusable workflow call "\$/[^"]*" at "uses" is not following the format'

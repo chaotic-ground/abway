@@ -1,0 +1,58 @@
+// Usage: amber run scripts/compare.ab NEW_AMBER OLD_AMBER TARGET
+// Runs each fixture with NEW and its lowered form with OLD, and requires the same output.
+import { file_glob, file_write, temp_dir_create } from "std/fs"
+import { replace, split } from "std/text"
+
+fun version(amber: Text): Text {
+    return trust $ "{amber}" --version $
+}
+
+fun run(amber: Text, source: Text): Text {
+    return $ "{amber}" run "{source}" 2>/dev/null $ failed {
+        // A failing fixture still prints what it printed before failing.
+    }
+}
+
+main(args) {
+    if len(args) != 4 {
+        echo("Usage: amber run scripts/compare.ab NEW_AMBER OLD_AMBER TARGET")
+        exit(2)
+    }
+    const new = args[1]
+    const old = args[2]
+    const target = args[3]
+    const new_version = version(new)
+    const old_version = version(old)
+    echo("Comparing {new_version} with {old_version}")
+    if new_version == old_version {
+        echo("::error::both compilers are the same version")
+        exit(1)
+    }
+
+    const temp = temp_dir_create("abway.XXXXXX") failed {
+        echo("::error::cannot create a temporary directory")
+        exit(1)
+    }
+    let failed_count = 0
+    for source in file_glob("tests/lowering/*/*.ab") {
+        const parts = split(source, "/")
+        const name = parts[len(parts) - 1]
+        // Skip lowered snapshots such as hello.0.5.ab.
+        if len(split(name, ".")) != 2: continue
+        const snapshot = replace(name, ".ab", ".{target}.ab")
+        const lowered = replace(source, "/{name}", "/{snapshot}")
+        const expected = run(new, source)
+        const actual = run(old, lowered)
+        if expected == actual {
+            echo("ok: {source}")
+        } else {
+            echo("::error file={source}::output differs between {new_version} and {old_version}")
+            trust file_write("{temp}/expected", expected)
+            trust file_write("{temp}/actual", actual)
+            trust $ diff "{temp}/expected" "{temp}/actual" $
+            failed_count += 1
+        }
+    }
+    trust $ rm -rf "{temp}" $
+    exit(failed_count > 0 then 1 else 0)
+}

@@ -70,5 +70,6 @@ jobs:
             .github/*
             updatecli/*
             .??*
+            lefthook.yml
             pyproject.toml
             uv.lock
