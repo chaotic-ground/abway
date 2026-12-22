@@ -29,3 +29,5 @@ Run `lefthook install` once to format on commit and test on push.
 
 [LGPL-3.0](LICENSE.md), the same as Amber, because the backports are taken from Amber's standard
 library.
+The LGPL adds to the GPL-3.0, whose text is in [COPYING](COPYING); ship both with a program that
+includes abway.
