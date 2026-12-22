@@ -1,0 +1,74 @@
+---
+name: Semantic pull request
+
+# On pull_request: GitHub blocks pull_request_target by default on public repositories.
+on:
+  pull_request:
+    types:
+      - opened
+      - edited
+      - synchronize
+      - reopened
+    branches:
+      - main
+
+permissions: {}
+
+# Cancel superseded runs, one group per pull request.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  semantic-pull-request:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5  # v6.1.4
+        id: lint_pr_title
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - if: >-
+          always() && steps.lint_pr_title.outputs.error_message != null
+          && github.event.pull_request.head.repo.full_name == github.repository
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c  # v4.0.0
+        with:
+          header: pr-title-lint-error
+          message: |
+            Your PR title must follow the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) format.
+
+            Details:
+
+            ```
+            ${{ steps.lint_pr_title.outputs.error_message }}
+            ```
+
+      - if: >-
+          steps.lint_pr_title.outputs.error_message == null
+          && github.event.pull_request.head.repo.full_name == github.repository
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c  # v4.0.0
+        with:
+          header: pr-title-lint-error
+          delete: true
+
+  # A repository-only change must not be feat or fix: release-please would list it and bump the version.
+  repository-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: chaotic-ground/repository-only-action@2a3cb3c255bac49452e21e09863137373e046d03  # v1.0.0
+        with:
+          paths: |
+            *.md
+            LICENSE
+            .tf/*
+            .github/*
+            updatecli/*
+            .??*
+            pyproject.toml
+            uv.lock

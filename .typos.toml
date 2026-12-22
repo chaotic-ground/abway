@@ -1,0 +1,3 @@
+[files]
+# CHANGELOG.md carries each commit's short hash, which can read as a misspelling.
+extend-exclude = ["CHANGELOG.md"]
