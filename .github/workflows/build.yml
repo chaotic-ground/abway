@@ -9,6 +9,12 @@ on:
       tag:
         type: string
         required: true
+  # Attaches binaries to a release that was published without them.
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        required: true
   pull_request:
     paths:
       - .github/workflows/build.yml
@@ -24,14 +30,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Both macOS targets share one job: a job of its own for aarch64 kept going unassigned.
         include:
-          - target: x86_64-unknown-linux-gnu
+          - targets: x86_64-unknown-linux-gnu
             os: ubuntu-latest
-          - target: aarch64-unknown-linux-gnu
+          - targets: aarch64-unknown-linux-gnu
             os: ubuntu-24.04-arm
-          - target: aarch64-apple-darwin
-            os: macos-latest
-          - target: x86_64-apple-darwin
+          - targets: aarch64-apple-darwin,x86_64-apple-darwin
             os: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -40,19 +45,20 @@ jobs:
           ref: ${{ inputs.tag || github.sha }}
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410  # v2.0.2
         with:
-          target: ${{ matrix.target }}
+          target: ${{ matrix.targets }}
           cache: false
       - env:
-          TARGET: ${{ matrix.target }}
+          TARGETS: ${{ matrix.targets }}
         run: |
-          cargo build --release --locked --target "$TARGET"
-          mkdir dist
-          cp README.md LICENSE.md "target/$TARGET/release/abway" dist/
-          tar -czf "abway-$TARGET.tar.gz" -C dist .
+          for target in ${TARGETS//,/ }; do
+            cargo build --release --locked --target "$target"
+            mkdir "dist-$target"
+            cp README.md LICENSE.md "target/$target/release/abway" "dist-$target/"
+            tar -czf "abway-$target.tar.gz" -C "dist-$target" .
+          done
       - if: inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
-          TARGET: ${{ matrix.target }}
-        run: gh release upload "$TAG" "abway-$TARGET.tar.gz" --repo "$REPOSITORY"
+        run: gh release upload "$TAG" abway-*.tar.gz --repo "$REPOSITORY"
