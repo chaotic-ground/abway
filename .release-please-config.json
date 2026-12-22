@@ -1,9 +1,11 @@
 {
 	"$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+	"last-release-sha": "8c150f9ddee9b1c52ce0ba2f8440ea3807e50684",
 	"packages": {
 		".": {
 			"release-type": "rust",
 			"include-component-in-tag": false,
+			"always-update": true,
 			"draft": true,
 			"force-tag-creation": true,
 			"exclude-paths": [".tf"],
