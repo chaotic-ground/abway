@@ -53,7 +53,7 @@ jobs:
           for target in ${TARGETS//,/ }; do
             cargo build --release --locked --target "$target"
             mkdir "dist-$target"
-            cp README.md LICENSE.md "target/$target/release/abway" "dist-$target/"
+            cp README.md LICENSE.md COPYING "target/$target/release/abway" "dist-$target/"
             tar -czf "abway-$target.tar.gz" -C "dist-$target" .
           done
       - if: inputs.tag != ''
