@@ -1,6 +1,6 @@
 [package]
 name = "abway"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Run newer Amber code on older Amber compilers"
 license = "LGPL-3.0-only"
